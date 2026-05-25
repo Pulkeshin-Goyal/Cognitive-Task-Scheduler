@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cognitive Task Scheduler</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0f14;
+    --surface: #161820;
+    --card: #1c1e28;
+    --border: rgba(255,255,255,0.07);
+    --border-hover: rgba(255,255,255,0.15);
+    --text: #e8eaf2;
+    --muted: #6b7080;
+    --accent: #7c6ef5;
+    --accent-glow: rgba(124,110,245,0.18);
+    --accent2: #4fd1b2;
+    --accent3: #f2956a;
+    --danger: #e05c6b;
+    --study: #7c6ef5;
+    --travel: #4fd1b2;
+    --physical: #f2956a;
+    --other: #8b9bb8;
+    --greedy-color: #f2956a;
+    --dp-color: #4fd1b2;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --sidebar: 240px;
+    --transition: 0.2s ease;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* SIDEBAR */
+  .sidebar {
+    width: var(--sidebar);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 0;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  .logo {
+    padding: 0 20px 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 10px;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+  .logo-icon svg { width: 20px; height: 20px; }
+  .logo-title { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: 0.02em; }
+  .logo-sub { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: 'Space Mono', monospace; }
+  .nav-section { padding: 0 12px; margin-bottom: 8px; }
+  .nav-label { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; padding: 0 8px; margin-bottom: 6px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: var(--radius-sm);
+    cursor: pointer; font-size: 13px; font-weight: 400;
+    color: var(--muted); transition: all var(--transition);
+    margin-bottom: 2px; user-select: none;
+  }
+  .nav-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+  .nav-item.active { background: var(--accent-glow); color: var(--accent); font-weight: 500; }
+  .nav-item .nav-icon { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.7; }
+  .nav-item.active .nav-icon { opacity: 1; }
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+  }
+  .capacity-widget {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+  }
+  .capacity-widget-title { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+  .cap-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .cap-row:last-child { margin-bottom: 0; }
+  .cap-label { font-size: 12px; color: var(--muted); }
+  .cap-val { font-size: 13px; font-weight: 600; color: var(--text); font-family: 'Space Mono', monospace; }
+  .cap-bar { width: 100%; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .cap-fill { height: 100%; border-radius: 2px; transition: width 0.4s ease; }
+
+  /* MAIN */
+  .main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 5;
+  }
+  .topbar-title { font-size: 16px; font-weight: 600; }
+  .topbar-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .topbar-actions { display: flex; gap: 10px; align-items: center; }
+  .btn {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    border: 1px solid var(--border); background: transparent;
+    color: var(--text); transition: all var(--transition);
+    font-family: 'DM Sans', sans-serif;
+  }
+  .btn:hover { border-color: var(--border-hover); background: rgba(255,255,255,0.05); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #8f82f7; border-color: #8f82f7; box-shadow: 0 0 20px var(--accent-glow); }
+  .btn-danger { background: rgba(224,92,107,0.12); border-color: rgba(224,92,107,0.3); color: var(--danger); }
+  .btn-danger:hover { background: rgba(224,92,107,0.2); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-run {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; color: #fff; padding: 10px 20px;
+    border-radius: var(--radius-sm); font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: all var(--transition);
+    font-family: 'DM Sans', sans-serif;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .btn-run:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,110,245,0.3); }
+  .btn-run:active { transform: translateY(0); }
+  .btn-run:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+  /* CONTENT */
+  .content { padding: 28px; flex: 1; }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* CARDS */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    transition: border-color var(--transition);
+  }
+  .card:hover { border-color: var(--border-hover); }
+  .card-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .card-sub { font-size: 12px; color: var(--muted); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  /* FORM */
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: 0.06em; }
+  .form-input, .form-select {
+    width: 100%; padding: 10px 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text);
+    font-size: 14px; font-family: 'DM Sans', sans-serif;
+    transition: border-color var(--transition);
+    outline: none;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  .form-select option { background: var(--surface); }
+  .form-slider { width: 100%; accent-color: var(--accent); }
+  .slider-row { display: flex; align-items: center; gap: 10px; }
+  .slider-val { font-size: 13px; font-weight: 600; color: var(--accent); font-family: 'Space Mono', monospace; min-width: 24px; }
+  .form-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* TABLE */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  td { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 20px;
+    font-size: 11px; font-weight: 500;
+  }
+  .badge-study { background: rgba(124,110,245,0.15); color: var(--study); }
+  .badge-travel { background: rgba(79,209,178,0.15); color: var(--travel); }
+  .badge-physical { background: rgba(242,149,106,0.15); color: var(--physical); }
+  .badge-other { background: rgba(139,155,184,0.15); color: var(--other); }
+  .ml-pill {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; font-family: 'Space Mono', monospace;
+  }
+  .ml-low { background: rgba(79,209,178,0.12); color: var(--accent2); }
+  .ml-med { background: rgba(242,149,106,0.12); color: var(--accent3); }
+  .ml-high { background: rgba(224,92,107,0.12); color: var(--danger); }
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-state .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.4; }
+  .empty-state p { font-size: 14px; }
+
+  /* STAT CARDS */
+  .stat-card { text-align: center; padding: 20px 16px; }
+  .stat-num { font-size: 32px; font-weight: 600; font-family: 'Space Mono', monospace; margin: 4px 0; }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  .stat-greedy { color: var(--greedy-color); }
+  .stat-dp { color: var(--dp-color); }
+
+  /* PROGRESS */
+  .progress-bar-wrap { margin: 8px 0; }
+  .progress-label-row { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12px; }
+  .progress-track { height: 6px; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 3px; transition: width 1s cubic-bezier(0.16,1,0.3,1); }
+  .fill-greedy { background: var(--greedy-color); }
+  .fill-dp { background: var(--dp-color); }
+  .fill-energy { background: var(--accent); }
+  .fill-time { background: var(--accent2); }
+
+  /* SECTION HEADER */
+  .section-header { margin-bottom: 20px; }
+  .section-title { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .section-desc { font-size: 14px; color: var(--muted); }
+
+  /* ALGO CARDS */
+  .algo-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .algo-badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .algo-greedy { background: rgba(242,149,106,0.15); color: var(--greedy-color); }
+  .algo-dp { background: rgba(79,209,178,0.15); color: var(--dp-color); }
+  .task-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; margin: 3px 3px 3px 0;
+    transition: border-color var(--transition);
+  }
+  .task-chip:hover { border-color: var(--border-hover); }
+  .task-chip-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .meta-row { display: flex; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+  .meta-item { display: flex; flex-direction: column; }
+  .meta-val { font-size: 18px; font-weight: 600; font-family: 'Space Mono', monospace; }
+  .meta-key { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface); border-radius: var(--radius-sm); width: fit-content; margin-bottom: 20px; }
+  .tab { padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--muted); transition: all var(--transition); border: none; background: transparent; font-family: 'DM Sans', sans-serif; }
+  .tab.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* LOADING */
+  .loading-overlay {
+    position: fixed; inset: 0; background: rgba(14,15,20,0.85);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 100; backdrop-filter: blur(4px); display: none;
+  }
+  .loading-overlay.show { display: flex; }
+  .loader { width: 48px; height: 48px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 14px; color: var(--muted); }
+  .loading-steps { font-size: 12px; color: var(--accent); font-family: 'Space Mono', monospace; margin-top: 6px; }
+
+  /* VIZ SELECTOR */
+  .viz-select-wrap { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .viz-select-wrap label { font-size: 13px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .viz-select { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-size: 13px; padding: 8px 12px; cursor: pointer; font-family: 'DM Sans', sans-serif; width: 220px; outline: none; }
+  .viz-select:focus { border-color: var(--accent); }
+  .chart-container { position: relative; width: 100%; }
+
+  /* DIFF BADGE */
+  .diff-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; font-family: 'Space Mono', monospace; }
+  .diff-pos { background: rgba(79,209,178,0.12); color: var(--accent2); }
+  .diff-neg { background: rgba(224,92,107,0.12); color: var(--danger); }
+
+  /* CAPACITY SECTION */
+  .cap-section { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .cap-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .cap-display { display: flex; align-items: baseline; gap: 6px; margin: 8px 0 12px; }
+  .cap-num { font-size: 36px; font-weight: 600; font-family: 'Space Mono', monospace; }
+  .cap-unit { font-size: 14px; color: var(--muted); }
+  .cap-icon { font-size: 24px; }
+
+  /* SAMPLE DATA BADGE */
+  .sample-tag { background: rgba(124,110,245,0.12); color: var(--accent); border: 1px solid rgba(124,110,245,0.25); padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+
+  /* NOTIFICATION */
+  .notif {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 18px;
+    font-size: 13px; transform: translateY(80px);
+    transition: transform 0.3s cubic-bezier(0.16,1,0.3,1);
+    z-index: 99; display: flex; align-items: center; gap: 8px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  .notif.show { transform: translateY(0); }
+  .notif-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent2); flex-shrink: 0; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+  /* COMPARISON ROW */
+  .compare-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .compare-label { font-size: 12px; color: var(--muted); width: 80px; flex-shrink: 0; }
+  .compare-bar-wrap { flex: 1; }
+  .compare-val { font-size: 13px; font-weight: 600; font-family: 'Space Mono', monospace; width: 36px; text-align: right; flex-shrink: 0; }
+
+  /* EFFICIENCY RING */
+  .eff-ring-wrap { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+  .eff-ring svg { flex-shrink: 0; }
+  .eff-info { flex: 1; }
+  .eff-score { font-size: 28px; font-weight: 600; font-family: 'Space Mono', monospace; }
+  .eff-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+
+  /* EDIT MODAL */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(14,15,20,0.8);
+    display: none; align-items: center; justify-content: center;
+    z-index: 50; backdrop-filter: blur(3px);
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 24px; width: 460px; max-width: 95vw;
+    animation: modalIn 0.2s ease;
+  }
+  @keyframes modalIn { from { opacity:0; transform: scale(0.96) translateY(8px); } }
+  .modal-title { font-size: 16px; font-weight: 600; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+
+<!-- LOADING OVERLAY -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loader"></div>
+  <div class="loading-text">Running scheduling algorithms…</div>
+  <div class="loading-steps" id="loadingStep">Initialising greedy sort…</div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-title">Edit Activity</div>
+    <div class="form-group">
+      <label class="form-label">Activity Name</label>
+      <input type="text" class="form-input" id="editName">
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label">Category</label>
+        <select class="form-select" id="editCat">
+          <option value="Study">Study</option>
+          <option value="Travel">Travel</option>
+          <option value="Physical">Physical</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Duration (hrs)</label>
+        <input type="number" class="form-input" id="editDur" min="1" max="24">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Priority (1–10)</label>
+      <div class="slider-row">
+        <input type="range" class="form-slider" id="editPri" min="1" max="10">
+        <span class="slider-val" id="editPriVal">5</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+      <button class="btn" onclick="closeEditModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- NOTIFICATION -->
+<div class="notif" id="notif">
+  <div class="notif-dot"></div>
+  <span id="notifText">Done!</span>
+</div>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="logo-title">CogTask</div>
+    <div class="logo-sub">v2.0 · DP + Greedy</div>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-label">Manage</div>
+    <div class="nav-item active" onclick="showSection('add')">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 1z"/></svg>
+      Add Activity
+    </div>
+    <div class="nav-item" onclick="showSection('tasks')">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 3a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1h-11zm0 3a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1h-11zm0 3a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1h-11zm0 3a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1h-11z"/></svg>
+      All Activities
+      <span id="taskCount" style="margin-left:auto;background:rgba(124,110,245,0.2);color:var(--accent);padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;">0</span>
+    </div>
+    <div class="nav-item" onclick="showSection('capacity')">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M8.707 1.5a1 1 0 0 0-1.414 0L.646 8.146a.5.5 0 0 0 .708.708L2 8.207V13.5A1.5 1.5 0 0 0 3.5 15h9a1.5 1.5 0 0 0 1.5-1.5V8.207l.646.647a.5.5 0 0 0 .708-.708L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.707 1.5zM13 7.207V13.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V7.207l5-5 5 5z"/></svg>
+      Capacity
+    </div>
+  </div>
+
+  <div class="nav-section" style="margin-top:8px;">
+    <div class="nav-label">Scheduler</div>
+    <div class="nav-item" onclick="showSection('run')">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M11.596 8.697l-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/></svg>
+      Run Scheduler
+    </div>
+    <div class="nav-item" onclick="showSection('results')">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M4 11H2v3h2v-3zm5-4H7v7h2V7zm5-5v12h-2V2h2zm-2-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1h-2zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7zm-5 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-3z"/></svg>
+      Results
+      <span id="resultsBadge" style="display:none;margin-left:auto;background:rgba(79,209,178,0.2);color:var(--accent2);padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;">New</span>
+    </div>
+  </div>
+
+  <div class="nav-section" style="margin-top:8px;">
+    <div class="nav-label">Data</div>
+    <div class="nav-item" onclick="loadSampleData()">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/><path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zM1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8z"/></svg>
+      Load Sample Data
+    </div>
+    <div class="nav-item" onclick="clearAll()">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/><path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4L4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/></svg>
+      Clear All
+    </div>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="capacity-widget">
+      <div class="capacity-widget-title">Current Limits</div>
+      <div class="cap-row">
+        <span class="cap-label">Mental Energy</span>
+        <span class="cap-val" id="sidebarEnergy">10</span>
+      </div>
+      <div class="cap-bar"><div class="cap-fill" style="background:var(--accent);width:100%" id="sidebarEnergyBar"></div></div>
+      <div class="cap-row" style="margin-top:8px;">
+        <span class="cap-label">Max Time</span>
+        <span class="cap-val" id="sidebarTime">8h</span>
+      </div>
+      <div class="cap-bar"><div class="cap-fill" style="background:var(--accent2);width:100%" id="sidebarTimeBar"></div></div>
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<main class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title" id="topbarTitle">Add Activity</div>
+      <div class="topbar-sub" id="topbarSub">Schedule your cognitive tasks for the day</div>
+    </div>
+    <div class="topbar-actions">
+      <span id="taskCountTag" class="sample-tag" style="display:none"></span>
+      <button class="btn-run" onclick="runScheduler()" id="runBtn">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M11.596 8.697l-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/></svg>
+        Run Scheduler
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- ADD TASK SECTION -->
+    <section class="section active" id="sec-add">
+      <div class="section-header">
+        <div class="section-title">Add New Activity</div>
+        <div class="section-desc">Define a cognitive task with its properties and constraints.</div>
+      </div>
+      <div class="grid-2" style="max-width:860px;">
+        <div class="card" style="grid-column:1/-1;">
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label">Activity Name</label>
+              <input type="text" class="form-input" id="taskName" placeholder="e.g. ML Online Course">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label">Category</label>
+              <select class="form-select" id="taskCat">
+                <option value="Study">📚 Study</option>
+                <option value="Travel">✈️ Travel</option>
+                <option value="Physical">🏃 Physical</option>
+                <option value="Other">💼 Other</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label">Duration (hrs)</label>
+              <input type="number" class="form-input" id="taskDur" placeholder="1" min="1" max="24" value="2">
+            </div>
+          </div>
+          <div style="margin-top:16px;">
+            <label class="form-label">Priority (1–10)</label>
+            <div class="slider-row">
+              <input type="range" class="form-slider" id="taskPri" min="1" max="10" value="5" oninput="document.getElementById('taskPriVal').textContent=this.value">
+              <span class="slider-val" id="taskPriVal">5</span>
+            </div>
+          </div>
+          <div style="margin-top:16px;display:flex;justify-content:flex-end;gap:10px;">
+            <button class="btn" onclick="clearForm()">Clear</button>
+            <button class="btn btn-primary" onclick="addTask()">Add Activity →</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Mental Load Reference</div>
+          <div class="card-sub" style="margin-bottom:14px;">Auto-computed from category</div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:rgba(124,110,245,0.06);border-radius:8px;border:1px solid rgba(124,110,245,0.12);">
+              <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">📚</span><span style="font-size:13px;">Study</span></div>
+              <span class="ml-high">4</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:rgba(79,209,178,0.06);border-radius:8px;border:1px solid rgba(79,209,178,0.12);">
+              <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">✈️</span><span style="font-size:13px;">Travel</span></div>
+              <span class="ml-med">3</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:rgba(242,149,106,0.06);border-radius:8px;border:1px solid rgba(242,149,106,0.12);">
+              <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">🏃</span><span style="font-size:13px;">Physical</span></div>
+              <span class="ml-high">5</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:rgba(139,155,184,0.06);border-radius:8px;border:1px solid rgba(139,155,184,0.12);">
+              <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">💼</span><span style="font-size:13px;">Other</span></div>
+              <span class="ml-low">2</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Algorithm Preview</div>
+          <div class="card-sub" style="margin-bottom:14px;">How each algorithm handles tasks</div>
+          <div style="margin-bottom:12px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <div style="width:8px;height:8px;border-radius:50%;background:var(--greedy-color);"></div>
+              <span style="font-size:13px;font-weight:500;">Greedy</span>
+              <span class="algo-badge algo-greedy">O(n log n)</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.6;">Sorts by priority/mental-load ratio. Fast but not always optimal. May miss better combinations.</div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:12px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <div style="width:8px;height:8px;border-radius:50%;background:var(--dp-color);"></div>
+              <span style="font-size:13px;font-weight:500;">Dynamic Programming</span>
+              <span class="algo-badge algo-dp">O(n·E·T)</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.6;">2D 0/1 Knapsack with energy & time constraints. Always finds the globally optimal solution.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALL TASKS SECTION -->
+    <section class="section" id="sec-tasks">
+      <div class="section-header" style="display:flex;align-items:flex-start;justify-content:space-between;">
+        <div>
+          <div class="section-title">All Activities</div>
+          <div class="section-desc">Manage your cognitive task pool.</div>
+        </div>
+        <button class="btn" onclick="showSection('add')">+ Add New</button>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div id="tasksTableWrap">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon">📋</div>
+            <p>No activities yet. Add some tasks or load sample data.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="tasksTable" style="display:none;">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Activity</th>
+                  <th>Category</th>
+                  <th>Duration</th>
+                  <th>Priority</th>
+                  <th>Mental Load</th>
+                  <th>Efficiency</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tasksBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CAPACITY SECTION -->
+    <section class="section" id="sec-capacity">
+      <div class="section-header">
+        <div class="section-title">Capacity Settings</div>
+        <div class="section-desc">Set your daily cognitive budget.</div>
+      </div>
+      <div class="cap-section">
+        <div class="cap-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div style="font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:0.08em;">Mental Energy</div>
+              <div class="cap-display">
+                <div class="cap-num" id="capEnergyDisplay" style="color:var(--accent);">10</div>
+                <div class="cap-unit">units</div>
+              </div>
+            </div>
+            <div style="font-size:32px;">🧠</div>
+          </div>
+          <label class="form-label">Adjust Capacity</label>
+          <div class="slider-row">
+            <input type="range" class="form-slider" id="energyCap" min="1" max="100" value="10" oninput="updateCapacityDisplay()">
+            <span class="slider-val" id="energyCapVal" style="min-width:36px;">10</span>
+          </div>
+          <div class="form-hint">Range: 1–100 energy units</div>
+        </div>
+        <div class="cap-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div style="font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:0.08em;">Available Time</div>
+              <div class="cap-display">
+                <div class="cap-num" id="capTimeDisplay" style="color:var(--accent2);">8</div>
+                <div class="cap-unit">hours</div>
+              </div>
+            </div>
+            <div style="font-size:32px;">⏱️</div>
+          </div>
+          <label class="form-label">Adjust Time</label>
+          <div class="slider-row">
+            <input type="range" class="form-slider" id="timeCap" min="1" max="24" value="8" oninput="updateCapacityDisplay()">
+            <span class="slider-val" id="timeCapVal" style="min-width:36px;">8h</span>
+          </div>
+          <div class="form-hint">Range: 1–24 hours</div>
+        </div>
+      </div>
+      <div class="card" style="max-width:600px;">
+        <div class="card-title">Capacity Impact</div>
+        <div class="card-sub" style="margin-bottom:16px;">How limits affect algorithm performance</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.7;">
+          Higher capacity = more tasks can be selected, but cognitive overload risk rises. The DP algorithm guarantees optimal selection within these bounds. Greedy may differ from DP by up to <span style="color:var(--text);">10–30%</span> on complex task sets.
+        </div>
+        <div style="margin-top:16px;padding:12px;background:rgba(124,110,245,0.06);border:1px solid rgba(124,110,245,0.15);border-radius:var(--radius-sm);">
+          <div style="font-size:12px;color:var(--accent);font-weight:600;margin-bottom:4px;">💡 Tip</div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.6;">For study-heavy days, keep energy ≤ 12. For travel or physical days, energy depletes faster — set lower limits for better planning.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RUN SECTION -->
+    <section class="section" id="sec-run">
+      <div class="section-header">
+        <div class="section-title">Run Scheduler</div>
+        <div class="section-desc">Execute Greedy and DP algorithms simultaneously.</div>
+      </div>
+      <div class="grid-2" style="max-width:860px;margin-bottom:20px;">
+        <div class="card" style="border-color:rgba(242,149,106,0.2);">
+          <div class="algo-header">
+            <span class="card-title">Greedy Algorithm</span>
+            <span class="algo-badge algo-greedy">O(n log n)</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6;">Sorts tasks by efficiency ratio (priority ÷ mental load), then selects greedily until capacity is exhausted. Fast — ideal for real-time suggestions.</div>
+          <div style="margin-top:12px;padding:10px;background:rgba(242,149,106,0.06);border-radius:var(--radius-sm);font-size:12px;color:var(--muted);">Space: <span style="color:var(--text);">O(n)</span> · Not always globally optimal</div>
+        </div>
+        <div class="card" style="border-color:rgba(79,209,178,0.2);">
+          <div class="algo-header">
+            <span class="card-title">Dynamic Programming</span>
+            <span class="algo-badge algo-dp">O(n·E·T)</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6;">2D 0/1 Knapsack with energy & time as dual constraints. Builds dp[n][E][T] table and backtracks optimal selection. Always guarantees the best solution.</div>
+          <div style="margin-top:12px;padding:10px;background:rgba(79,209,178,0.06);border-radius:var(--radius-sm);font-size:12px;color:var(--muted);">Space: <span style="color:var(--text);">O(n·E·T)</span> · Globally optimal</div>
+        </div>
+      </div>
+      <div class="card" style="max-width:860px;text-align:center;padding:40px;">
+        <div style="font-size:40px;margin-bottom:16px;opacity:0.6;">⚡</div>
+        <div style="font-size:18px;font-weight:600;margin-bottom:8px;">Ready to Optimize</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:24px;" id="runStatusText">Add activities and set capacity limits, then run the scheduler.</div>
+        <button class="btn-run" onclick="runScheduler()" style="display:inline-flex;" id="runBtnMain">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M11.596 8.697l-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/></svg>
+          Run Greedy + DP Scheduler
+        </button>
+      </div>
+    </section>
+
+    <!-- RESULTS SECTION -->
+    <section class="section" id="sec-results">
+      <div class="section-header" style="display:flex;align-items:flex-start;justify-content:space-between;">
+        <div>
+          <div class="section-title">Scheduler Results</div>
+          <div class="section-desc">Comparing Greedy vs Dynamic Programming output.</div>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-sm" onclick="exportPDF()">⬇ Export PDF</button>
+          <button class="btn btn-sm btn-primary" onclick="runScheduler()">↻ Re-run</button>
+        </div>
+      </div>
+
+      <!-- No results state -->
+      <div id="noResults" class="card" style="text-align:center;padding:60px;">
+        <div class="empty-icon">📊</div>
+        <p style="font-size:14px;color:var(--muted);margin-top:8px;">No results yet. Run the scheduler first.</p>
+        <button class="btn btn-primary" onclick="runScheduler()" style="margin-top:16px;">Run Scheduler</button>
+      </div>
+
+      <div id="resultsContent" style="display:none;">
+        <!-- STAT ROW -->
+        <div class="grid-4" style="margin-bottom:20px;">
+          <div class="card stat-card">
+            <div class="stat-label">Total Tasks</div>
+            <div class="stat-num" id="statTotal" style="color:var(--accent);">—</div>
+            <div class="stat-label">in pool</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Greedy Score</div>
+            <div class="stat-num stat-greedy" id="statGreedyPri">—</div>
+            <div class="stat-label">total priority</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">DP Score</div>
+            <div class="stat-num stat-dp" id="statDPPri">—</div>
+            <div class="stat-label">total priority</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">DP Improvement</div>
+            <div class="stat-num" id="statImprove" style="color:var(--accent2);">—</div>
+            <div class="stat-label">over greedy</div>
+          </div>
+        </div>
+
+        <!-- VISUALIZATION SELECTOR + CHART -->
+        <div class="card" style="margin-bottom:20px;">
+          <div class="viz-select-wrap">
+            <label>Visualization</label>
+            <select class="viz-select" id="vizSelect" onchange="updateChart()">
+              <option value="priority">Priority Comparison</option>
+              <option value="energy">Energy Usage</option>
+              <option value="time">Time Usage</option>
+              <option value="pie">Time Distribution (DP)</option>
+              <option value="tasks_count">Tasks Selected</option>
+            </select>
+          </div>
+          <div class="chart-container" style="height:280px;">
+            <canvas id="mainChart" role="img" aria-label="Scheduler comparison chart"></canvas>
+          </div>
+        </div>
+
+        <!-- ALGO DETAIL CARDS -->
+        <div class="grid-2" style="margin-bottom:20px;">
+          <!-- Greedy Card -->
+          <div class="card" style="border-color:rgba(242,149,106,0.25);">
+            <div class="algo-header">
+              <div>
+                <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px;">Greedy Algorithm</div>
+                <div class="card-title">Selected Tasks</div>
+              </div>
+              <span class="algo-badge algo-greedy">Greedy</span>
+            </div>
+            <div id="greedyChips" style="margin-bottom:14px;"></div>
+            <div class="meta-row">
+              <div class="meta-item">
+                <div class="meta-val stat-greedy" id="greedyPri">—</div>
+                <div class="meta-key">Priority</div>
+              </div>
+              <div class="meta-item">
+                <div class="meta-val" id="greedyEnergy" style="color:var(--accent);">—</div>
+                <div class="meta-key">Energy Used</div>
+              </div>
+              <div class="meta-item">
+                <div class="meta-val" id="greedyTime" style="color:var(--accent2);">—</div>
+                <div class="meta-key">Time Used</div>
+              </div>
+              <div class="meta-item">
+                <div class="meta-val" id="greedyEff" style="color:var(--muted);">—</div>
+                <div class="meta-key">Efficiency</div>
+              </div>
+            </div>
+            <div style="margin-top:16px;">
+              <div class="progress-bar-wrap">
+                <div class="progress-label-row"><span style="font-size:12px;color:var(--muted);">Energy</span><span id="gEnPct" style="font-size:12px;font-family:'Space Mono',monospace;">0%</span></div>
+                <div class="progress-track"><div class="progress-fill fill-greedy" id="gEnBar" style="width:0%"></div></div>
+              </div>
+              <div class="progress-bar-wrap">
+                <div class="progress-label-row"><span style="font-size:12px;color:var(--muted);">Time</span><span id="gTimePct" style="font-size:12px;font-family:'Space Mono',monospace;">0%</span></div>
+                <div class="progress-track"><div class="progress-fill fill-greedy" id="gTimeBar" style="width:0%"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DP Card -->
+          <div class="card" style="border-color:rgba(79,209,178,0.25);">
+            <div class="algo-header">
+              <div>
+                <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px;">Dynamic Programming</div>
+                <div class="card-title">Selected Tasks</div>
+              </div>
+              <span class="algo-badge algo-dp">DP Optimal</span>
+            </div>
+            <div id="dpChips" style="margin-bottom:14px;"></div>
+            <div class="meta-row">
+              <div class="meta-item">
+                <div class="meta-val stat-dp" id="dpPri">—</div>
+                <div class="meta-key">Priority</div>
+              </div>
+              <div class="meta-item">
+                <div class="meta-val" id="dpEnergy" style="color:var(--accent);">—</div>
+                <div class="meta-key">Energy Used</div>
+              </div>
+              <div class="meta-item">
+                <div class="meta-val" id="dpTime" style="color:var(--accent2);">—</div>
+                <div class="meta-key">Time Used</div>
+              </div>
+              <div class="meta-item">
+                <div class="meta-val" id="dpEff" style="color:var(--muted);">—</div>
+                <div class="meta-key">Efficiency</div>
+              </div>
+            </div>
+            <div style="margin-top:16px;">
+              <div class="progress-bar-wrap">
+                <div class="progress-label-row"><span style="font-size:12px;color:var(--muted);">Energy</span><span id="dpEnPct" style="font-size:12px;font-family:'Space Mono',monospace;">0%</span></div>
+                <div class="progress-track"><div class="progress-fill fill-dp" id="dpEnBar" style="width:0%"></div></div>
+              </div>
+              <div class="progress-bar-wrap">
+                <div class="progress-label-row"><span style="font-size:12px;color:var(--muted);">Time</span><span id="dpTimePct" style="font-size:12px;font-family:'Space Mono',monospace;">0%</span></div>
+                <div class="progress-track"><div class="progress-fill fill-dp" id="dpTimeBar" style="width:0%"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- COMPARISON BARS -->
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px;">Head-to-Head Comparison</div>
+          <div id="comparisonBars"></div>
+        </div>
+      </div>
+    </section>
+
+  </div><!-- /content -->
+</main>
+
+<script>
+// =============================================
+// STATE
+// =============================================
+let tasks = [];
+let energyCap = 10;
+let timeCap = 8;
+let greedyResult = null;
+let dpResult = null;
+let mainChart = null;
+let editIdx = -1;
+
+// Mental Load from C++ source
+function computeMentalLoad(cat) {
+  if (cat === 'Study') return 4;
+  if (cat === 'Travel') return 3;
+  if (cat === 'Physical') return 5;
+  return 2;
+}
+
+function efficiencyRatio(t) {
+  return t.mentalLoad > 0 ? t.priority / t.mentalLoad : 0;
+}
+
+// =============================================
+// GREEDY ALGORITHM (mirroring C++ GreedyScheduler)
+// =============================================
+function runGreedy(tasks, eCap, tCap) {
+  let sorted = [...tasks].sort((a, b) => efficiencyRatio(b) - efficiencyRatio(a));
+  let selected = [];
+  let eUsed = 0, tUsed = 0;
+  for (let t of sorted) {
+    if (eUsed + t.mentalLoad <= eCap && tUsed + t.duration <= tCap) {
+      selected.push(t);
+      eUsed += t.mentalLoad;
+      tUsed += t.duration;
+    }
+  }
+  let totalPri = selected.reduce((s, t) => s + t.priority, 0);
+  let maxResource = Math.max(eCap, tCap);
+  let usedResource = Math.max(eUsed, tUsed);
+  let eff = maxResource > 0 ? Math.min(100, (totalPri / (usedResource + 1)) * 10) : 0;
+  return { algorithmName: 'Greedy', selected, totalPriority: totalPri, energyUsed: eUsed, timeUsed: tUsed, efficiency: eff };
+}
+
+// =============================================
+// DP ALGORITHM (2D 0/1 Knapsack — C++ DPScheduler)
+// =============================================
+function runDP(tasks, eCap, tCap) {
+  const n = tasks.length;
+  // Build 3D table: dp[i][e][t]
+  const dp = Array.from({length: n+1}, () =>
+    Array.from({length: eCap+1}, () => new Int32Array(tCap+1)));
+
+  for (let i = 1; i <= n; i++) {
+    const {mentalLoad: ml, duration: dur, priority: pri} = tasks[i-1];
+    for (let e = 0; e <= eCap; e++) {
+      for (let t = 0; t <= tCap; t++) {
+        dp[i][e][t] = dp[i-1][e][t];
+        if (e >= ml && t >= dur) {
+          const withItem = dp[i-1][e-ml][t-dur] + pri;
+          if (withItem > dp[i][e][t]) dp[i][e][t] = withItem;
+        }
+      }
+    }
+  }
+
+  // Backtrack
+  let selected = [];
+  let e = eCap, t = tCap;
+  for (let i = n; i >= 1; i--) {
+    if (dp[i][e][t] !== dp[i-1][e][t]) {
+      selected.unshift(tasks[i-1]);
+      e -= tasks[i-1].mentalLoad;
+      t -= tasks[i-1].duration;
+    }
+  }
+
+  let eUsed = selected.reduce((s, x) => s + x.mentalLoad, 0);
+  let tUsed = selected.reduce((s, x) => s + x.duration, 0);
+  let totalPri = selected.reduce((s, x) => s + x.priority, 0);
+  let maxResource = Math.max(eCap, tCap);
+  let usedResource = Math.max(eUsed, tUsed);
+  let eff = maxResource > 0 ? Math.min(100, (totalPri / (usedResource + 1)) * 10) : 0;
+  return { algorithmName: 'DP', selected, totalPriority: totalPri, energyUsed: eUsed, timeUsed: tUsed, efficiency: eff };
+}
+
+// =============================================
+// NAVIGATION
+// =============================================
+const sections = ['add','tasks','capacity','run','results'];
+const titles = {
+  add: ['Add Activity', 'Schedule your cognitive tasks for the day'],
+  tasks: ['All Activities', 'Manage and edit your task pool'],
+  capacity: ['Capacity Settings', 'Configure your daily cognitive budget'],
+  run: ['Run Scheduler', 'Execute Greedy & DP algorithms'],
+  results: ['Results & Analytics', 'Compare algorithm performance']
+};
+
+function showSection(id) {
+  sections.forEach(s => {
+    document.getElementById('sec-' + s).classList.remove('active');
+  });
+  document.getElementById('sec-' + id).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => {
+    if (n.textContent.trim().toLowerCase().includes(id === 'add' ? 'add' : id === 'tasks' ? 'all' : id === 'capacity' ? 'capacity' : id === 'run' ? 'run' : 'results')) {
+      n.classList.add('active');
+    }
+  });
+  const [t, s] = titles[id] || ['', ''];
+  document.getElementById('topbarTitle').textContent = t;
+  document.getElementById('topbarSub').textContent = s;
+  if (id === 'tasks') renderTasksTable();
+}
+
+// =============================================
+// TASK MANAGEMENT
+// =============================================
+function addTask() {
+  const name = document.getElementById('taskName').value.trim();
+  const cat = document.getElementById('taskCat').value;
+  const dur = parseInt(document.getElementById('taskDur').value);
+  const pri = parseInt(document.getElementById('taskPri').value);
+  if (!name) { showNotif('Please enter an activity name.'); return; }
+  if (!dur || dur < 1) { showNotif('Please enter a valid duration.'); return; }
+  const task = { name, category: cat, duration: dur, priority: pri, mentalLoad: computeMentalLoad(cat) };
+  tasks.push(task);
+  saveToStorage();
+  updateTaskCount();
+  showNotif(`"${name}" added successfully!`);
+  clearForm();
+}
+
+function clearForm() {
+  document.getElementById('taskName').value = '';
+  document.getElementById('taskDur').value = 2;
+  document.getElementById('taskPri').value = 5;
+  document.getElementById('taskPriVal').textContent = '5';
+  document.getElementById('taskCat').value = 'Study';
+}
+
+function removeTask(idx) {
+  const name = tasks[idx].name;
+  tasks.splice(idx, 1);
+  saveToStorage();
+  updateTaskCount();
+  renderTasksTable();
+  showNotif(`"${name}" removed.`);
+}
+
+function updateTaskCount() {
+  document.getElementById('taskCount').textContent = tasks.length;
+  const tag = document.getElementById('taskCountTag');
+  tag.textContent = tasks.length + ' tasks';
+  tag.style.display = tasks.length > 0 ? 'inline-flex' : 'none';
+  document.getElementById('runStatusText').textContent = tasks.length > 0
+    ? `${tasks.length} activities ready. Energy: ${energyCap} | Time: ${timeCap}h`
+    : 'Add activities and set capacity limits, then run the scheduler.';
+}
+
+function renderTasksTable() {
+  const empty = document.getElementById('emptyState');
+  const table = document.getElementById('tasksTable');
+  const tbody = document.getElementById('tasksBody');
+  if (tasks.length === 0) {
+    empty.style.display = 'block'; table.style.display = 'none'; return;
+  }
+  empty.style.display = 'none'; table.style.display = 'table';
+  tbody.innerHTML = tasks.map((t, i) => {
+    const mlClass = t.mentalLoad <= 2 ? 'ml-low' : t.mentalLoad <= 3 ? 'ml-med' : 'ml-high';
+    const eff = (t.priority / t.mentalLoad).toFixed(2);
+    return `<tr>
+      <td style="color:var(--muted);font-family:'Space Mono',monospace;">${i+1}</td>
+      <td><strong style="font-size:13px;">${t.name}</strong></td>
+      <td><span class="badge badge-${t.category.toLowerCase()}">${t.category}</span></td>
+      <td style="font-family:'Space Mono',monospace;">${t.duration}h</td>
+      <td><div style="display:flex;align-items:center;gap:6px;">${renderPriorityBar(t.priority)}<span style="font-family:'Space Mono',monospace;font-size:12px;">${t.priority}</span></div></td>
+      <td><span class="ml-pill ${mlClass}">${t.mentalLoad}</span></td>
+      <td style="font-family:'Space Mono',monospace;font-size:12px;color:var(--muted);">${eff}</td>
+      <td style="display:flex;gap:6px;">
+        <button class="btn btn-sm" onclick="openEditModal(${i})">Edit</button>
+        <button class="btn btn-sm btn-danger" onclick="removeTask(${i})">Del</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderPriorityBar(pri) {
+  const bars = 10;
+  let html = '<div style="display:flex;gap:2px;">';
+  for (let i = 1; i <= bars; i++) {
+    const active = i <= pri;
+    const color = pri >= 8 ? 'var(--accent)' : pri >= 5 ? 'var(--accent3)' : 'var(--muted)';
+    html += `<div style="width:4px;height:12px;border-radius:1px;background:${active ? color : 'rgba(255,255,255,0.08)'}"></div>`;
+  }
+  return html + '</div>';
+}
+
+// =============================================
+// EDIT MODAL
+// =============================================
+function openEditModal(idx) {
+  editIdx = idx;
+  const t = tasks[idx];
+  document.getElementById('editName').value = t.name;
+  document.getElementById('editCat').value = t.category;
+  document.getElementById('editDur').value = t.duration;
+  document.getElementById('editPri').value = t.priority;
+  document.getElementById('editPriVal').textContent = t.priority;
+  document.getElementById('editModal').classList.add('show');
+  document.getElementById('editPri').oninput = function() {
+    document.getElementById('editPriVal').textContent = this.value;
+  };
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('show');
+  editIdx = -1;
+}
+
+function saveEdit() {
+  if (editIdx < 0) return;
+  const name = document.getElementById('editName').value.trim();
+  const cat = document.getElementById('editCat').value;
+  const dur = parseInt(document.getElementById('editDur').value);
+  const pri = parseInt(document.getElementById('editPri').value);
+  if (!name || !dur) { showNotif('Please fill all fields.'); return; }
+  tasks[editIdx] = { name, category: cat, duration: dur, priority: pri, mentalLoad: computeMentalLoad(cat) };
+  saveToStorage();
+  renderTasksTable();
+  closeEditModal();
+  showNotif(`"${name}" updated.`);
+}
+
+// =============================================
+// CAPACITY
+// =============================================
+function updateCapacityDisplay() {
+  energyCap = parseInt(document.getElementById('energyCap').value);
+  timeCap = parseInt(document.getElementById('timeCap').value);
+  document.getElementById('energyCapVal').textContent = energyCap;
+  document.getElementById('timeCapVal').textContent = timeCap + 'h';
+  document.getElementById('capEnergyDisplay').textContent = energyCap;
+  document.getElementById('capTimeDisplay').textContent = timeCap;
+  document.getElementById('sidebarEnergy').textContent = energyCap;
+  document.getElementById('sidebarTime').textContent = timeCap + 'h';
+  updateTaskCount();
+  saveToStorage();
+}
+
+// =============================================
+// SCHEDULER RUNNER
+// =============================================
+function runScheduler() {
+  if (tasks.length === 0) { showNotif('Add some activities first!'); showSection('add'); return; }
+  const overlay = document.getElementById('loadingOverlay');
+  const steps = ['Sorting by efficiency ratio…', 'Running greedy selection…', 'Building DP table O(n·E·T)…', 'Backtracking optimal path…', 'Computing metrics…'];
+  overlay.classList.add('show');
+  let si = 0;
+  const stepEl = document.getElementById('loadingStep');
+  const iv = setInterval(() => {
+    if (si < steps.length) stepEl.textContent = steps[si++];
+    else { clearInterval(iv); }
+  }, 280);
+
+  // Use a brief delay so DP runs (can be slow for large E*T)
+  setTimeout(() => {
+    try {
+      greedyResult = runGreedy(tasks, energyCap, timeCap);
+      dpResult = runDP(tasks, energyCap, timeCap);
+    } catch(e) {
+      console.error(e);
+      greedyResult = runGreedy(tasks, energyCap, timeCap);
+      dpResult = { ...greedyResult, algorithmName: 'DP' };
+    }
+    clearInterval(iv);
+    overlay.classList.remove('show');
+    document.getElementById('resultsBadge').style.display = 'inline-flex';
+    updateResults();
+    showSection('results');
+    showNotif('Scheduler complete! DP Priority: ' + dpResult.totalPriority);
+  }, 1600);
+}
+
+// =============================================
+// RESULTS DISPLAY
+// =============================================
+function updateResults() {
+  if (!greedyResult || !dpResult) return;
+  document.getElementById('noResults').style.display = 'none';
+  document.getElementById('resultsContent').style.display = 'block';
+
+  const diff = dpResult.totalPriority - greedyResult.totalPriority;
+  const diffStr = diff > 0 ? '+' + diff : diff.toString();
+
+  document.getElementById('statTotal').textContent = tasks.length;
+  document.getElementById('statGreedyPri').textContent = greedyResult.totalPriority;
+  document.getElementById('statDPPri').textContent = dpResult.totalPriority;
+  document.getElementById('statImprove').textContent = diffStr;
+
+  // Greedy card
+  document.getElementById('greedyPri').textContent = greedyResult.totalPriority;
+  document.getElementById('greedyEnergy').textContent = greedyResult.energyUsed + '/' + energyCap;
+  document.getElementById('greedyTime').textContent = greedyResult.timeUsed + '/' + timeCap + 'h';
+  document.getElementById('greedyEff').textContent = greedyResult.efficiency.toFixed(1) + '%';
+  document.getElementById('greedyChips').innerHTML = renderChips(greedyResult.selected, 'greedy');
+
+  const gEP = Math.round(greedyResult.energyUsed / energyCap * 100);
+  const gTP = Math.round(greedyResult.timeUsed / timeCap * 100);
+  document.getElementById('gEnBar').style.width = gEP + '%';
+  document.getElementById('gEnPct').textContent = gEP + '%';
+  document.getElementById('gTimeBar').style.width = gTP + '%';
+  document.getElementById('gTimePct').textContent = gTP + '%';
+
+  // DP card
+  document.getElementById('dpPri').textContent = dpResult.totalPriority;
+  document.getElementById('dpEnergy').textContent = dpResult.energyUsed + '/' + energyCap;
+  document.getElementById('dpTime').textContent = dpResult.timeUsed + '/' + timeCap + 'h';
+  document.getElementById('dpEff').textContent = dpResult.efficiency.toFixed(1) + '%';
+  document.getElementById('dpChips').innerHTML = renderChips(dpResult.selected, 'dp');
+
+  const dpEP = Math.round(dpResult.energyUsed / energyCap * 100);
+  const dpTP = Math.round(dpResult.timeUsed / timeCap * 100);
+  document.getElementById('dpEnBar').style.width = dpEP + '%';
+  document.getElementById('dpEnPct').textContent = dpEP + '%';
+  document.getElementById('dpTimeBar').style.width = dpTP + '%';
+  document.getElementById('dpTimePct').textContent = dpTP + '%';
+
+  // Comparison
+  renderComparisonBars();
+  updateChart();
+}
+
+function renderChips(selected, algo) {
+  if (selected.length === 0) return '<span style="font-size:12px;color:var(--muted);">No tasks selected (constraints too tight)</span>';
+  const catColors = { Study: '#7c6ef5', Travel: '#4fd1b2', Physical: '#f2956a', Other: '#8b9bb8' };
+  return selected.map(t =>
+    `<span class="task-chip"><span class="task-chip-dot" style="background:${catColors[t.category]}"></span>${t.name} <span style="color:var(--muted);font-size:11px;">(P:${t.priority})</span></span>`
+  ).join('');
+}
+
+function renderComparisonBars() {
+  const metrics = [
+    { label: 'Priority', g: greedyResult.totalPriority, d: dpResult.totalPriority, max: Math.max(greedyResult.totalPriority, dpResult.totalPriority, 1) },
+    { label: 'Energy', g: greedyResult.energyUsed, d: dpResult.energyUsed, max: energyCap },
+    { label: 'Time', g: greedyResult.timeUsed, d: dpResult.timeUsed, max: timeCap },
+    { label: 'Tasks', g: greedyResult.selected.length, d: dpResult.selected.length, max: Math.max(greedyResult.selected.length, dpResult.selected.length, 1) },
+  ];
+  const el = document.getElementById('comparisonBars');
+  el.innerHTML = metrics.map(m => `
+    <div style="margin-bottom:16px;">
+      <div style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:8px;">${m.label}</div>
+      <div class="compare-row">
+        <span class="compare-label" style="color:var(--greedy-color);">Greedy</span>
+        <div class="compare-bar-wrap">
+          <div class="progress-track" style="height:10px;">
+            <div class="progress-fill fill-greedy" style="width:${Math.round(m.g/m.max*100)}%"></div>
+          </div>
+        </div>
+        <span class="compare-val" style="color:var(--greedy-color);">${m.g}</span>
+      </div>
+      <div class="compare-row">
+        <span class="compare-label" style="color:var(--dp-color);">DP</span>
+        <div class="compare-bar-wrap">
+          <div class="progress-track" style="height:10px;">
+            <div class="progress-fill fill-dp" style="width:${Math.round(m.d/m.max*100)}%"></div>
+          </div>
+        </div>
+        <span class="compare-val" style="color:var(--dp-color);">${m.d}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// =============================================
+// CHARTS
+// =============================================
+function updateChart() {
+  if (!greedyResult || !dpResult) return;
+  const viz = document.getElementById('vizSelect').value;
+  if (mainChart) mainChart.destroy();
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  Chart.defaults.color = '#6b7080';
+
+  if (viz === 'priority') {
+    mainChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Total Priority', 'Tasks Selected', 'Efficiency Score'],
+        datasets: [
+          { label: 'Greedy', data: [greedyResult.totalPriority, greedyResult.selected.length, Math.round(greedyResult.efficiency)], backgroundColor: 'rgba(242,149,106,0.7)', borderColor: '#f2956a', borderWidth: 1.5, borderRadius: 6 },
+          { label: 'DP (Optimal)', data: [dpResult.totalPriority, dpResult.selected.length, Math.round(dpResult.efficiency)], backgroundColor: 'rgba(79,209,178,0.7)', borderColor: '#4fd1b2', borderWidth: 1.5, borderRadius: 6 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8b9bb8', font: { size: 12 } } } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' }, beginAtZero: true } } }
+    });
+  } else if (viz === 'energy') {
+    mainChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Greedy', 'DP (Optimal)', 'Capacity'],
+        datasets: [{
+          label: 'Energy Units', data: [greedyResult.energyUsed, dpResult.energyUsed, energyCap],
+          backgroundColor: ['rgba(242,149,106,0.7)', 'rgba(79,209,178,0.7)', 'rgba(124,110,245,0.3)'],
+          borderColor: ['#f2956a', '#4fd1b2', '#7c6ef5'], borderWidth: 1.5, borderRadius: 6
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8b9bb8', font: { size: 12 } } } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' }, beginAtZero: true } } }
+    });
+  } else if (viz === 'time') {
+    mainChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Greedy', 'DP (Optimal)', 'Capacity'],
+        datasets: [{
+          label: 'Hours', data: [greedyResult.timeUsed, dpResult.timeUsed, timeCap],
+          backgroundColor: ['rgba(242,149,106,0.7)', 'rgba(79,209,178,0.7)', 'rgba(124,110,245,0.3)'],
+          borderColor: ['#f2956a', '#4fd1b2', '#7c6ef5'], borderWidth: 1.5, borderRadius: 6
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8b9bb8', font: { size: 12 } } } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' }, beginAtZero: true } } }
+    });
+  } else if (viz === 'pie') {
+    const dpTasks = dpResult.selected;
+    if (dpTasks.length === 0) { return; }
+    const catColors = { Study: '#7c6ef5', Travel: '#4fd1b2', Physical: '#f2956a', Other: '#8b9bb8' };
+    mainChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: dpTasks.map(t => t.name + ' (' + t.duration + 'h)'),
+        datasets: [{
+          data: dpTasks.map(t => t.duration),
+          backgroundColor: dpTasks.map(t => catColors[t.category] + 'cc'),
+          borderColor: dpTasks.map(t => catColors[t.category]),
+          borderWidth: 2
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#8b9bb8', font: { size: 11 }, padding: 12 } } } }
+    });
+  } else if (viz === 'tasks_count') {
+    mainChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: tasks.map(t => t.name.length > 14 ? t.name.slice(0,14)+'…' : t.name),
+        datasets: [
+          { label: 'In Greedy', data: tasks.map(t => greedyResult.selected.includes(t) ? t.priority : 0), backgroundColor: 'rgba(242,149,106,0.6)', borderColor: '#f2956a', borderWidth: 1.5, borderRadius: 4 },
+          { label: 'In DP', data: tasks.map(t => dpResult.selected.includes(t) ? t.priority : 0), backgroundColor: 'rgba(79,209,178,0.6)', borderColor: '#4fd1b2', borderWidth: 1.5, borderRadius: 4 },
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8b9bb8', font: { size: 12 } } } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080', autoSkip: false, maxRotation: 30 } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7080' }, beginAtZero: true, title: { display: true, text: 'Priority', color: '#6b7080' } } } }
+    });
+  }
+}
+
+// =============================================
+// SAMPLE DATA
+// =============================================
+function loadSampleData() {
+  tasks = [
+    { name: 'Algorithms Study', category: 'Study', duration: 4, priority: 8, mentalLoad: 4 },
+    { name: 'Morning Gym', category: 'Physical', duration: 1, priority: 6, mentalLoad: 5 },
+    { name: 'City Day Trip', category: 'Travel', duration: 3, priority: 5, mentalLoad: 3 },
+    { name: 'Reply Emails', category: 'Other', duration: 1, priority: 4, mentalLoad: 2 },
+    { name: 'ML Online Course', category: 'Study', duration: 2, priority: 9, mentalLoad: 4 },
+    { name: 'Grocery Run', category: 'Travel', duration: 1, priority: 3, mentalLoad: 3 },
+    { name: 'Evening Run', category: 'Physical', duration: 1, priority: 7, mentalLoad: 5 },
+  ];
+  energyCap = 10; timeCap = 8;
+  document.getElementById('energyCap').value = 10;
+  document.getElementById('timeCap').value = 8;
+  updateCapacityDisplay();
+  updateTaskCount();
+  saveToStorage();
+  showNotif('7 sample activities loaded! Ready to run.');
+  showSection('tasks');
+}
+
+function clearAll() {
+  tasks = []; greedyResult = null; dpResult = null;
+  updateTaskCount();
+  saveToStorage();
+  document.getElementById('resultsBadge').style.display = 'none';
+  showNotif('All tasks cleared.');
+  showSection('add');
+}
+
+// =============================================
+// STORAGE
+// =============================================
+function saveToStorage() {
+  try {
+    localStorage.setItem('cogTasks', JSON.stringify(tasks));
+    localStorage.setItem('cogCap', JSON.stringify({ energyCap, timeCap }));
+  } catch(e) {}
+}
+
+function loadFromStorage() {
+  try {
+    const t = localStorage.getItem('cogTasks');
+    if (t) tasks = JSON.parse(t);
+    const c = localStorage.getItem('cogCap');
+    if (c) {
+      const cap = JSON.parse(c);
+      energyCap = cap.energyCap || 10;
+      timeCap = cap.timeCap || 8;
+      document.getElementById('energyCap').value = energyCap;
+      document.getElementById('timeCap').value = timeCap;
+    }
+  } catch(e) {}
+}
+
+// =============================================
+// NOTIFICATIONS
+// =============================================
+let notifTimer;
+function showNotif(msg) {
+  clearTimeout(notifTimer);
+  document.getElementById('notifText').textContent = msg;
+  document.getElementById('notif').classList.add('show');
+  notifTimer = setTimeout(() => document.getElementById('notif').classList.remove('show'), 3200);
+}
+
+// =============================================
+// EXPORT PDF (simple print)
+// =============================================
+function exportPDF() {
+  if (!greedyResult) { showNotif('Run the scheduler first.'); return; }
+  window.print();
+}
+
+// =============================================
+// INIT
+// =============================================
+document.addEventListener('DOMContentLoaded', () => {
+  loadFromStorage();
+  updateCapacityDisplay();
+  updateTaskCount();
+});
+</script>
+</body>
+</html>
